@@ -1,5 +1,6 @@
 import { SKIP_TARGETS, skipChainTime } from '../scripts/demo.mjs';
 import { HARDHAT_CHAIN_ID } from '../scripts/helpers/chain.mjs';
+import { reasonOf } from './settlement.mjs';
 
 // Raw JSON-RPC rather than ethers, so the gate reads the chain id the endpoint actually reports.
 async function isLocalChain(rpcUrl) {
@@ -37,7 +38,7 @@ export function mountPresenter(app, { rpcUrl, deploymentPath }) {
       }
       return res.json(await skipChainTime({ rpcUrl, deploymentPath, target }));
     } catch (error) {
-      console.warn('[BidPark Presenter] Skip failed:', error?.message ?? error);
+      console.warn('[BidPark Presenter] Skip failed:', reasonOf(null, error));
       return next(error);
     }
   });

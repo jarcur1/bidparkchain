@@ -2,6 +2,9 @@
 
 export const withSessions = (Base) => class extends Base {
   createNonce({ nonce, address, origin, message, expiresAt }) {
+    // Purge on insert so the table stays bounded. Used nonces are kept until they
+    // expire so a replay still gets the precise "already used" answer.
+    this.db.prepare('DELETE FROM auth_nonces WHERE expires_at <= ?').run(Date.now());
     this.db.prepare(`
       INSERT INTO auth_nonces (nonce, address, chain_id, origin, message, expires_at) VALUES (?, ?, ?, ?, ?, ?)
     `).run(nonce, address, this.chainId, origin, message, expiresAt);
@@ -17,6 +20,8 @@ export const withSessions = (Base) => class extends Base {
   }
 
   createSession({ tokenHash, address, origin, createdAt, expiresAt }) {
+    // Expired and revoked sessions can never authenticate again.
+    this.db.prepare('DELETE FROM sessions WHERE expires_at <= ? OR revoked = 1').run(Date.now());
     this.db.prepare(`
       INSERT INTO sessions (token_hash, address, chain_id, origin, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)
     `).run(tokenHash, address, this.chainId, origin, createdAt, expiresAt);

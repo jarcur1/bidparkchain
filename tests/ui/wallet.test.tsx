@@ -8,12 +8,15 @@ import { Header } from '../../src/components/Header';
 import { WalletModal } from '../../src/components/WalletModal';
 import type { Config } from '../../src/types';
 
-const local = vi.hoisted(() => ({ balance: 42n * 10n ** 18n, chainId: 31337n, error: false }));
+const local = vi.hoisted(() => ({
+  balance: 42n * 10n ** 18n, chainId: 31337n, error: false, balanceCalls: 0,
+  slow: null as { promise: Promise<bigint>; resolve: (value: bigint) => void } | null,
+}));
 vi.mock('ethers', async (original) => {
   const actual = await original<typeof import('ethers')>();
   return { ...actual, JsonRpcProvider: class extends actual.JsonRpcProvider {
     async getNetwork() { return actual.Network.from(local.chainId); }
-    async getBalance() { if (local.error) throw new Error('Local RPC unavailable'); return local.balance; }
+    async getBalance() { local.balanceCalls++; if (local.error) throw new Error('Local RPC unavailable'); return local.slow ? local.slow.promise : local.balance; }
   } };
 });
 
@@ -54,13 +57,13 @@ const state = () => JSON.parse(query('[data-state]').textContent!);
 beforeEach(() => {
   Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
   bridgeCrypto();
-  localStorage.clear(); local.chainId = 31337n; local.error = false;
+  localStorage.clear(); local.chainId = 31337n; local.error = false; local.balanceCalls = 0; local.slow = null;
   injected = new Injected(); Object.defineProperty(window, 'ethereum', { configurable: true, value: injected });
   host = document.createElement('div'); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.unstubAllGlobals(); });
-async function render() {
-  await act(async () => root.render(<WalletProvider config={config}><Header currentTab="marketplace" onTabChange={() => {}} onOpenCreate={() => {}} onOpenWalletModal={() => {}} onRefresh={() => {}} isRefreshing={false} refundStatus="empty" activeBidsCount={0}/><WalletModal isOpen onClose={() => {}}/><Controls/></WalletProvider>));
+async function render(currentConfig: Config | null = config) {
+  await act(async () => root.render(<WalletProvider config={currentConfig}><Header currentTab="marketplace" onTabChange={() => {}} onOpenCreate={() => {}} onOpenWalletModal={() => {}} onRefresh={() => {}} isRefreshing={false} refundStatus="empty" activeBidsCount={0}/><WalletModal isOpen onClose={() => {}}/><Controls/></WalletProvider>));
 }
 async function connect() { await render(); await click(query('.avatar-injected').closest('button')!); await until(() => expect(state().isReady).toBe(true)); }
 
@@ -149,5 +152,51 @@ describe('wallet identity and network regressions', () => {
     Object.defineProperty(window, 'ethereum', { configurable: true, value: undefined });
     await click(query('.avatar-injected').closest('button')!);
     await until(() => expect(query('.wallet-connection-error').textContent).toContain('No browser wallet found.'));
+  });
+
+  it('clears connecting state and reports an error when config changes during a local connect', async () => {
+    const slow = deferred<bigint>(); local.slow = slow;
+    await render();
+    await click(document.querySelectorAll('.demo-accounts-list button')[1]);
+    await until(() => expect(local.balanceCalls).toBe(1));
+    expect(state().isConnecting).toBe(true);
+    await render({ ...config, deploymentBlock: 2, deploymentBlockHash: '0xdeploy2' });
+    local.slow = null;
+    await act(async () => { slow.resolve(local.balance); });
+    await until(() => expect(state().isConnecting).toBe(false));
+    expect(state().isReady).toBe(false);
+    expect(state().error).toBe('Network configuration changed while connecting. Try again.');
+    expect(query('[role="alert"].wallet-connection-error').textContent).toBe('Network configuration changed while connecting. Try again.');
+  });
+
+  it('does not surface an error when a superseded local connect finishes after a config change', async () => {
+    const slow = deferred<bigint>(); local.slow = slow;
+    await render();
+    await click(document.querySelectorAll('.demo-accounts-list button')[1]);
+    await until(() => expect(local.balanceCalls).toBe(1));
+    await render({ ...config, deploymentBlock: 2, deploymentBlockHash: '0xdeploy2' });
+    local.slow = null;
+    await click(document.querySelectorAll('.demo-accounts-list button')[0]);
+    await until(() => expect(state().isReady).toBe(true));
+    expect(state().localAccountIndex).toBe(1);
+    await act(async () => { slow.resolve(local.balance); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(state()).toMatchObject({ type: 'local', localAccountIndex: 1, isReady: true, isConnecting: false, error: null });
+    expect(document.querySelector('.wallet-connection-error')).toBeNull();
+  });
+
+  it('clears connecting state and reports an error when config changes during a browser connect', async () => {
+    const slow = deferred<string>(); injected.slow = slow;
+    await render();
+    await click(query('.avatar-injected').closest('button')!);
+    await until(() => expect(injected.request.mock.calls.some(([arg]) => arg.method === 'eth_getBalance')).toBe(true));
+    expect(state().isConnecting).toBe(true);
+    await render({ ...config, chainId: 11155111 });
+    injected.slow = null;
+    await act(async () => { slow.resolve(`0x${parseEther('11').toString(16)}`); });
+    await until(() => expect(state().isConnecting).toBe(false));
+    expect(state().isReady).toBe(false);
+    expect(state().error).toBe('Network configuration changed while connecting. Try again.');
+    expect(query('[role="alert"].wallet-connection-error').textContent).toBe('Network configuration changed while connecting. Try again.');
   });
 });

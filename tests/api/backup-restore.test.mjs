@@ -85,6 +85,35 @@ it('refuses damaged backups, tampered metadata, non-empty targets and the live d
   expect(() => restoreBackup({ backupDir: second, targetDir: path.join(scope.tempDir(), 'b') })).toThrow(/Metadata hash mismatch for auction #1/);
 });
 
+it('verifies only the backed-up contract when the database holds listings for another contract (#144)', async () => {
+  const chain = await scope.startChain();
+  const dataDir = scope.tempDir();
+  try {
+    expect((await runDeployScript({ rpcUrl: chain.rpcUrl, dataDir, env: { BIDPARK_SCENARIO: 'campus-baseline' } })).code).toBe(0);
+  } finally {
+    chain.provider.destroy();
+  }
+  // A previous deployment's listings stay in the same database after a redeploy.
+  const live = new DatabaseSync(path.join(dataDir, 'bidpark.db'));
+  live.exec(`CREATE TEMP TABLE other AS SELECT * FROM listings;
+    UPDATE other SET contract_address = '0x000000000000000000000000000000000000dead';
+    INSERT INTO listings SELECT * FROM other;`);
+  live.close();
+
+  const { dir, manifest } = createBackup({ dataDir });
+  expect(manifest.listingCount).toBe(7);
+  expect(restoreBackup({ backupDir: dir, targetDir: path.join(scope.tempDir(), 'ok') }).listings).toBe(7);
+
+  // Dropping a listing of the backed-up contract must still fail verification.
+  const edit = new DatabaseSync(path.join(dir, 'bidpark.db'));
+  edit.prepare("DELETE FROM listings WHERE auction_id = '1' AND contract_address = ?").run(manifest.deployment.contractAddress.toLowerCase());
+  edit.close();
+  const manifestFile = path.join(dir, 'manifest.json');
+  manifest.databaseSha256 = (await import('node:crypto')).createHash('sha256').update(fs.readFileSync(path.join(dir, 'bidpark.db'))).digest('hex');
+  fs.writeFileSync(manifestFile, JSON.stringify(manifest));
+  expect(() => restoreBackup({ backupDir: dir, targetDir: path.join(scope.tempDir(), 'bad') })).toThrow(/Expected 7 listings for the deployment, found 6/);
+}, 120_000);
+
 it('keeps only the newest backups', async () => {
   const dataDir = scope.tempDir();
   new DatabaseSync(path.join(dataDir, 'bidpark.db')).close();

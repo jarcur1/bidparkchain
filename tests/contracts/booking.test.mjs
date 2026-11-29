@@ -199,7 +199,7 @@ describe('roles and authority', () => {
     for (const signer of [guest, alice, bob]) await reverts(escrow.connect(signer).resolveDispute.staticCall(id, true, decision), 'NotResolver');
     await reverts(escrow.connect(resolver).resolveDispute.staticCall(id, true, ethers.ZeroHash), 'InvalidEvidence');
     // Only the deployer manages resolvers, and a resolver can never decide its own booking.
-    await reverts(escrow.connect(alice).setResolver.staticCall(alice.address, true), 'NotResolver');
+    await reverts(escrow.connect(alice).setResolver.staticCall(alice.address, true), 'NotAdmin');
     expect(await escrow.resolverAdmin()).toBe(host.address);
     await mined(escrow.setResolver(alice.address, true));
     await mined(escrow.setResolver(host.address, true));

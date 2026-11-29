@@ -454,6 +454,27 @@ describe('parking-space inventory and overlap protection', () => {
     expect(await escrow.spaceAuctions(spaceId)).toEqual([adjacent, reopened]);
   });
 
+  it('frees calendar capacity immediately when future auctions are cancelled', async () => {
+    const spaceId = await space();
+    const max = Number(await escrow.MAX_SPACE_WINDOWS());
+    const now = await timestamp();
+    const bidEnd = now + 10_000;
+    const base = now + 20_000;
+    const ids = [];
+    for (let i = 0; i < max; i++) {
+      ids.push(await list(spaceId, base + i * 100, base + (i + 1) * 100, { bidEnd }));
+    }
+    const next = base + max * 100;
+    await reverts(escrow.createSpaceAuction.staticCall(spaceId, hash, 1, bidEnd, next, next + 100), 'SpaceCalendarFull');
+    await mined(escrow.cancel(ids[0]));
+    await mined(escrow.cancel(ids[1]));
+    expect(await escrow.holdsWindow(ids[0])).toBe(false);
+    expect(await escrow.holdsWindow(ids[1])).toBe(false);
+    expect(await escrow.holdsWindow(ids[2])).toBe(true);
+    const replacement = await list(spaceId, next, next + 100, { bidEnd });
+    expect(await escrow.holdsWindow(replacement)).toBe(true);
+  });
+
   it('bounds the overlap check: caps live windows per space and prunes released or finished ones', async () => {
     const spaceId = await space();
     const max = Number(await escrow.MAX_SPACE_WINDOWS());
@@ -534,7 +555,7 @@ describe('verified inventory', () => {
     const args = [hash, 1, cutoff, start, end];
     const verifier = escrow.connect(guest);
 
-    await reverts(escrow.connect(alice).setSpaceVerifier.staticCall(alice.address, true), 'NotSpaceVerifier');
+    await reverts(escrow.connect(alice).setSpaceVerifier.staticCall(alice.address, true), 'NotAdmin');
     await mined(escrow.setSpaceVerifier(guest.address, true));
     await reverts(escrow.connect(alice).createAuction.staticCall(...args), 'SpaceNotVerified');
     await reverts(escrow.connect(alice).createProtectedAuction.staticCall(0, ...args), 'SpaceNotVerified');

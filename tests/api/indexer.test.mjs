@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { afterAll, beforeAll, expect, it } from 'vitest';
+import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 import { ethers } from 'ethers';
 import { EscrowDatabase } from '../../server/db.mjs';
 import { syncIndex } from '../../server/indexer.mjs';
@@ -141,6 +141,28 @@ it('serves index freshness and per-auction history from the API', async () => {
     expect((await fetch(`${url}/api/accounts/nope/history`)).status).toBe(400);
   } finally {
     await new Promise((resolve) => server.close(resolve));
+    runtime.db.close();
+    runtime.provider.destroy();
+  }
+});
+
+it('logs a failed index sync without the RPC URL or its API key', async () => {
+  const { createApp } = await import('../../server/app.mjs');
+  const { findFreePort, writeDeployment } = await import('../support/owned-env.mjs');
+  const dataDir = scope.tempDir();
+  const secret = 'FAKEKEY0123456789abcdef';
+  const rpcUrl = `http://127.0.0.1:${await findFreePort()}/v3/${secret}`;
+  const runtime = createApp({ dbPath: path.join(dataDir, 'bidpark.db'), deploymentPath: writeDeployment(dataDir, deployment), rpcUrl });
+  const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+  try {
+    const result = await runtime.syncIndexOnce();
+    expect(result.error).toBe('Index sync failed');
+    const lines = warn.mock.calls.map((args) => args.map(String).join(' ')).filter((line) => line.includes('[BidPark Index]'));
+    expect(lines).toHaveLength(1);
+    expect(lines[0]).not.toContain(secret);
+    expect(lines[0]).not.toContain('127.0.0.1');
+  } finally {
+    warn.mockRestore();
     runtime.db.close();
     runtime.provider.destroy();
   }
