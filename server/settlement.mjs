@@ -48,7 +48,7 @@ export function settlementSettings(options = {}, env = process.env, profile) {
 }
 
 /** A fixed, secret-free reason: the contract error name, or the ethers error code. Never a message. */
-function reasonOf(contract, error) {
+export function reasonOf(contract, error) {
   if (error?.revert?.name) return error.revert.name;
   try {
     const parsed = error?.data && contract.interface.parseError(error.data);
