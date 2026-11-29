@@ -122,6 +122,7 @@ contract ParkingAuctionEscrow {
     error InvalidSpaceOwner();
     error InvalidTimeZone();
     error BlockedWindowNotFound();
+    error NotAdmin();
     error NotSpaceVerifier();
     error SpaceNotVerified();
     error StaleSpaceOwnership();
@@ -183,7 +184,7 @@ contract ParkingAuctionEscrow {
 
     /** @notice The deployment admin manages this role independently of dispute resolvers. */
     function setSpaceVerifier(address verifier, bool allowed) external {
-        if (msg.sender != resolverAdmin) revert NotSpaceVerifier();
+        if (msg.sender != resolverAdmin) revert NotAdmin();
         spaceVerifiers[verifier] = allowed;
         emit SpaceVerifierSet(verifier, allowed);
     }
@@ -309,7 +310,7 @@ contract ParkingAuctionEscrow {
 
     /** @notice Adds or removes a dispute resolver. Only the deployer may call it. */
     function setResolver(address resolver, bool allowed) external {
-        if (msg.sender != resolverAdmin) revert NotResolver();
+        if (msg.sender != resolverAdmin) revert NotAdmin();
         resolvers[resolver] = allowed;
         emit ResolverSet(resolver, allowed);
     }
@@ -613,6 +614,14 @@ contract ParkingAuctionEscrow {
         if (auction.highestBidder != address(0) || auction.highestBid > 0) revert HasBidsCannotCancel();
 
         auction.cancelled = true;
+        LiveWindow[] storage live = _liveWindows[auctionSpace[id]];
+        for (uint256 i = 0; i < live.length; i++) {
+            if (!live[i].blocked && live[i].id == id) {
+                live[i] = live[live.length - 1];
+                live.pop();
+                break;
+            }
+        }
 
         emit AuctionCancelled(id);
     }
