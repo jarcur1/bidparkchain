@@ -11,7 +11,7 @@ import { getNetworkProfile } from '../shared/network-profiles.mjs';
 import { mountAuth, readSession } from './auth.mjs';
 import { syncIndex } from './indexer.mjs';
 import { CATEGORY_NAMES, deriveInbox, INBOX_CATEGORIES, INBOX_ID, mergeFeed, ownedAuctionIds, payoutReadyEntries, replacementEntries, reservationEntries } from './inbox.mjs';
-import { createSettlementJob, settlementSettings } from './settlement.mjs';
+import { createSettlementJob, reasonOf, settlementSettings } from './settlement.mjs';
 import { PRICE_NOTE, QueryError, encodeCursor, filterAndSort, matchesMetadata, parseSearchQuery } from './search.mjs';
 import { mountDrafts } from './drafts.mjs';
 import { mountPhotos, photoSettings } from './photos.mjs';
@@ -991,7 +991,7 @@ export function createApp(options = {}) {
       return lastSync;
     })().catch((error) => {
       lastSync = { ...lastSync, at: Date.now(), error: 'Index sync failed' };
-      console.warn('[BidPark Index] Sync failed:', error?.message ?? error);
+      console.warn('[BidPark Index] Sync failed:', reasonOf(null, error));
       return lastSync;
     }).finally(() => { indexing = null; });
     return indexing;
