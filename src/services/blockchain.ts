@@ -457,6 +457,7 @@ const CONTRACT_ERROR_MESSAGES: Record<string, string> = {
   SpaceWindowTaken: 'This space already has a listing for an overlapping parking window. Pick a window that does not overlap, or cancel the other listing first.',
   SpaceNotVerified: 'This deployment requires an existing verified space. Choose an approved space or ask a verifier to review it.',
   UnverifiedSpaceMetadata: 'This listing does not match the public details reviewed for the space. Ask a verifier to review the changes.',
+  NotAdmin: 'Only the deployment admin can change this role.',
   NotSpaceVerifier: 'The connected wallet is not allowed to verify this space on-chain.',
   StaleSpaceOwnership: 'The space changed owners. Check its current ownership before signing.',
   InvalidSpaceIdentity: 'The stall key cannot be changed after it is bound to this space.',
