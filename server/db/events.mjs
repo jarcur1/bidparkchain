@@ -133,10 +133,13 @@ export const withEvents = (Base) => class extends Base {
 
   /**
    * Auctions the settlement keeper should look at: indexed as created with at least one bid and not
-   * (yet) indexed as settled or cancelled, plus any with a job still in flight or retrying.
+   * (yet) indexed as settled or cancelled, any with a report still open (settled protected bookings
+   * awaiting expireDispute), plus any with a job still in flight or retrying.
    */
   getSettlementCandidates(contractAddress) {
     const contract = contractAddress.toLowerCase();
+    const count = (event) => `(SELECT COUNT(*) FROM auction_events x WHERE x.chain_id = o.chain_id AND x.contract_address = o.contract_address
+      AND x.auction_id = o.auction_id AND x.canonical = 1 AND x.event = '${event}')`;
     return this.db.prepare(`
       SELECT auction_id FROM (SELECT auction_id FROM auction_events e
       WHERE chain_id = ? AND contract_address = ? AND canonical = 1 AND event = 'BidPlaced'
@@ -146,9 +149,13 @@ export const withEvents = (Base) => class extends Base {
             AND s.canonical = 1 AND s.event IN ('AuctionSettled', 'AuctionCancelled', 'BookingRefunded')
         )
       UNION
+      SELECT auction_id FROM auction_events o
+      WHERE chain_id = ? AND contract_address = ? AND canonical = 1 AND event = 'DisputeOpened'
+        AND ${count('DisputeOpened')} > ${count('DisputeResolved')} AND ${count('BookingRefunded')} = 0
+      UNION
       SELECT auction_id FROM settlement_jobs WHERE chain_id = ? AND contract_address = ? AND status IN ('sent', 'failed'))
       ORDER BY CAST(auction_id AS INTEGER)
-    `).all(this.chainId, contract, this.chainId, contract).map((row) => row.auction_id);
+    `).all(this.chainId, contract, this.chainId, contract, this.chainId, contract).map((row) => row.auction_id);
   }
 
   getSettlementJob(contractAddress, auctionId) {

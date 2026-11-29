@@ -331,6 +331,36 @@ it('holds an open report until its resolution window ends, then expires it', asy
   k.db.close();
 });
 
+it('expires an open report on a booking indexed as settled once its window ends, crediting the winner', async () => {
+  const c = deployment.contract;
+  await (await c.setResolver(resolver().address, true)).wait();
+  const id = await protectedAuction();
+  await bid(1, id, '0.02');
+  await chain.increaseTime(700);
+  await (await c.settle(id)).wait();
+  await chain.increaseTime(7000); // parking over
+  await (await c.connect(chain.wallet(1)).reportSellerFailure(id, ethers.id('report'))).wait();
+  const keeperAddress = chain.wallet(9).address;
+  const k = await keeper(); // indexes AuctionSettled and DisputeOpened
+  expect(k.db.getSettlementCandidates(deployment.address).filter((x) => x === id)).toHaveLength(1);
+
+  // Window still running: no keeper transaction.
+  const nonce = await chain.provider.getTransactionCount(keeperAddress, 'pending');
+  expect(await k.run()).toMatchObject({ error: null });
+  expect(await chain.provider.getTransactionCount(keeperAddress, 'pending')).toBe(nonce);
+  expect(k.get(id)).toBeNull();
+
+  const credit = await c.pendingReturns(chain.wallet(1).address);
+  await chain.increaseTime(73 * HOUR);
+  expect(await k.run()).toMatchObject({ error: null });
+  expect(k.get(id)).toMatchObject({ action: 'expireDispute', status: 'sent', attempts: 1 });
+  expect((await booking(id)).outcome).toBe(OUTCOME.DisputeExpired);
+  expect(await c.pendingReturns(chain.wallet(1).address)).toBe(credit + parse('0.02'));
+  await k.run();
+  expect(k.get(id)).toMatchObject({ action: 'expireDispute', status: 'confirmed', attempts: 1 });
+  k.db.close();
+});
+
 it('ignores reports that a resolver already decided, and settled bookings with no report', async () => {
   const c = deployment.contract;
   await (await c.setResolver(resolver().address, true)).wait();
