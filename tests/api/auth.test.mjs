@@ -104,6 +104,29 @@ it('ends sessions on expiry, on logout, and outside their origin', async () => {
   expect((await call('/api/auth/session')).status).toBe(401);
 });
 
+it('purges expired nonces and expired or revoked sessions while valid ones keep working', async () => {
+  const sql = runtime.db.db;
+  const stale = await requestNonce();
+  const staleCookie = await signIn();
+  const revokedCookie = await signIn();
+  await call('/api/auth/logout', { cookie: revokedCookie });
+  sql.prepare('UPDATE auth_nonces SET expires_at = ? WHERE nonce = ?').run(Date.now() - 1, stale.nonce);
+  sql.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash IN (SELECT token_hash FROM sessions WHERE revoked = 0)').run(Date.now() - 1);
+  const keep = await requestNonce();
+  const fresh = await signIn();
+
+  const nonces = sql.prepare('SELECT nonce, expires_at FROM auth_nonces').all();
+  expect(nonces.map((r) => r.nonce)).not.toContain(stale.nonce);
+  expect(nonces.every((r) => r.expires_at > Date.now())).toBe(true);
+  const sessions = sql.prepare('SELECT revoked, expires_at FROM sessions').all();
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]).toMatchObject({ revoked: 0 });
+  expect((await call('/api/auth/session', { cookie: staleCookie })).status).toBe(401);
+  expect((await call('/api/auth/session', { cookie: fresh })).status).toBe(200);
+  const verified = await call('/api/auth/verify', { body: { nonce: keep.nonce, signature: await driver.signMessage(keep.message) } });
+  expect(verified.status).toBe(200);
+});
+
 it('validates the address and stores only token hashes', async () => {
   expect((await call('/api/auth/nonce', { body: { address: 'not-an-address' } })).status).toBe(400);
   const cookie = await signIn();
