@@ -137,7 +137,11 @@ export const WalletProvider: React.FC<{ config: Config | null; children: React.R
       if (network.chainId !== BigInt(HARDHAT_CHAIN_ID)) throw new Error('RPC is not local chain 31337.');
       const wallet = HDNodeWallet.fromPhrase(currentConfig.demoMnemonic, undefined, `m/44'/60'/0'/0/${index}`).connect(rpc);
       const balance = formatEther(await rpc.getBalance(wallet.address));
-      if (generation.current !== id || !configMatches(configRef.current) || configRef.current !== currentConfig) return;
+      if (generation.current !== id) return;
+      if (!configMatches(configRef.current) || configRef.current !== currentConfig) {
+        fail(id, new Error('Network configuration changed while connecting. Try again.'));
+        return;
+      }
       localStorage.setItem(STORAGE_WALLET_TYPE, 'local');
       localStorage.setItem(STORAGE_ACCOUNT_INDEX, String(index));
       activeProvider.current = rpc;
@@ -167,7 +171,13 @@ export const WalletProvider: React.FC<{ config: Config | null; children: React.R
       providers.current.add(rpc);
       const wallet = mismatch ? null : await rpc.getSigner(accounts[0]);
       const balance = mismatch ? null : formatEther(await rpc.getBalance(accounts[0]));
-      if (generation.current !== id || (!mismatch && !configMatches(configRef.current))) { rpc.destroy(); providers.current.delete(rpc); return; }
+      if (generation.current !== id) { rpc.destroy(); providers.current.delete(rpc); return; }
+      if (!mismatch && !configMatches(configRef.current)) {
+        rpc.destroy();
+        providers.current.delete(rpc);
+        fail(id, new Error('Network configuration changed while connecting. Try again.'));
+        return;
+      }
       localStorage.setItem(STORAGE_WALLET_TYPE, 'injected');
       activeProvider.current = rpc;
       setProvider(rpc);
