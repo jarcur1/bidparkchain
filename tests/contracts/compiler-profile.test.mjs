@@ -18,11 +18,11 @@ describe('escrow compiler profile', () => {
     const artifact = compileEscrowContract();
     const compilers = hre.config.solidity.profiles.default.compilers;
 
-    expect(packageJson.dependencies.solc).toBe('0.8.38');
-    expect(solc.version()).toMatch(/^0\.8\.38\+/);
+    expect(packageJson.dependencies.solc).toBe('0.8.39');
+    expect(solc.version()).toMatch(/^0\.8\.39\+/);
     expect(artifact.compilerVersion).toBe(solc.version());
     expect(compilers).toHaveLength(1);
-    expect(compilers[0].version).toBe('0.8.38');
+    expect(compilers[0].version).toBe('0.8.39');
     expect(compilers[0].settings).toMatchObject(expectedSettings);
     expect(hre.config.solidity.profiles.default.overrides).toEqual({});
     expect(artifact.input.language).toBe('Solidity');

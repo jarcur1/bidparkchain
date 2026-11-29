@@ -7,7 +7,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '../..');
 
-export const SOLIDITY_VERSION = '0.8.38';
+export const SOLIDITY_VERSION = '0.8.39';
 export const SOLIDITY_SETTINGS = {
   evmVersion: 'shanghai',
   optimizer: { enabled: true, runs: 200 },
