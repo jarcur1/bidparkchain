@@ -45,8 +45,10 @@ export function createBackup({ dataDir, backupRoot = path.join(dataDir, 'backups
   try {
     live.prepare('VACUUM INTO ?').run(path.join(dir, dbName));
     schemaVersion = Number(live.prepare('PRAGMA user_version').get().user_version);
+    // Count only the backed-up deployment's listings, the same scope restore verifies against.
     listingCount = Number(live.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'listings'").get().n)
-      ? Number(live.prepare('SELECT COUNT(*) AS n FROM listings').get().n) : 0;
+      ? Number(live.prepare('SELECT COUNT(*) AS n FROM listings WHERE chain_id = ? AND contract_address = ?')
+        .get(Number(deployment.chainId), String(deployment.contractAddress).toLowerCase()).n) : 0;
     if (live.prepare("SELECT 1 FROM sqlite_master WHERE name = 'index_checkpoints'").get()) {
       const row = live.prepare('SELECT block_number, block_hash FROM index_checkpoints WHERE contract_address = ?')
         .get(String(deployment.contractAddress).toLowerCase());
