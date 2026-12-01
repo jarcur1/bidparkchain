@@ -25,6 +25,7 @@ const wallet = {
 vi.mock('../src/context/WalletContext', () => ({ useWallet: () => wallet }));
 
 import { Dialog } from '../src/components/Dialog';
+import { Toast } from '../src/components/Toast';
 import { Header } from '../src/components/Header';
 import { FilterBar } from '../src/components/FilterBar';
 import { DEFAULT_FILTERS } from '../src/utils/discovery';
@@ -491,5 +492,58 @@ describe('keyboard-only browse, connect, create and bid journey (no map)', () =>
     expect(dialogs()).toHaveLength(0);
     expect(document.activeElement).toBe(detailsBtn);
     expect(document.querySelector('[inert]')).toBeNull();
+  });
+});
+
+describe('toasts while a dialog is open', () => {
+  const onDismiss = vi.fn();
+  function Page({ open, titles }: { open: boolean; titles: string[] }) {
+    return (
+      <>
+        <main><button id="opener">open</button></main>
+        {open && (
+          <Dialog className="d" labelledBy="t" onClose={() => {}}>
+            <h2 id="t">Bid</h2>
+            <button id="only">only</button>
+          </Dialog>
+        )}
+        <Toast toasts={titles.map((title) => ({ id: title, type: 'success' as const, title }))} onDismiss={onDismiss} />
+      </>
+    );
+  }
+  const toast = (title: string) =>
+    Array.from(document.querySelectorAll<HTMLElement>('.toast-item')).find((el) => el.textContent?.includes(title))!;
+
+  it('keeps toasts outside the inert root: announced and dismissable', () => {
+    render(<Page open={false} titles={['Before']} />);
+    render(<Page open titles={['Before']} />);
+    render(<Page open titles={['Before', 'Bid placed']} />);
+
+    expect(isInert(q('#app-root'))).toBe(true);
+    for (const title of ['Before', 'Bid placed']) {
+      expect(isInert(toast(title))).toBe(false);
+      expect(toast(title).getAttribute('role')).toBe('status');
+    }
+    expect(toast('Bid placed').closest('[role="region"]')?.parentElement).toBe(document.body);
+    click(toast('Bid placed').querySelector('button[aria-label="Dismiss toast"]')!);
+    expect(onDismiss).toHaveBeenCalledWith('Bid placed');
+  });
+
+  it('leaves focus trapping and Escape with the dialog', () => {
+    const onClose = vi.fn();
+    render(
+      <>
+        <Dialog className="d" labelledBy="t" onClose={onClose}>
+          <h2 id="t">Bid</h2>
+          <button id="only">only</button>
+        </Dialog>
+        <Toast toasts={[{ id: 'a', type: 'info', title: 'Note' }]} onDismiss={onDismiss} />
+      </>
+    );
+    q('#only')!.focus();
+    press('Tab');
+    expect(document.activeElement).toBe(q('#only'));
+    press('Escape');
+    expect(onClose).toHaveBeenCalledOnce();
   });
 });
