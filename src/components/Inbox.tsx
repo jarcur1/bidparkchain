@@ -76,12 +76,18 @@ export function useInbox(account: string | null, pollMs = 10_000): InboxState {
   const [data, setData] = useState<InboxResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // Bumped when the account changes: a response to a request started before that is dropped.
+  const epoch = useRef(0);
+
   const run = useCallback(async (request: () => Promise<InboxResponse>) => {
+    const started = epoch.current;
     try {
-      setData(await request());
+      const next = await request();
+      if (started !== epoch.current) return;
+      setData(next);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (started === epoch.current) setError(err instanceof Error ? err.message : String(err));
     }
   }, []);
   const reload = useCallback(() => run(() => inboxRequest('/api/inbox')), [run]);
@@ -93,6 +99,7 @@ export function useInbox(account: string | null, pollMs = 10_000): InboxState {
   const setHidden = useCallback((hidden: InboxCategory[]) => post('/api/inbox/preferences', { hidden }), [post]);
 
   useEffect(() => {
+    epoch.current += 1;
     setData(null);
     setError(null);
     if (!account) return;

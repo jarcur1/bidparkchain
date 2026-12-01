@@ -47,15 +47,21 @@ export interface VerificationState {
 export function useVerifications(account: string | null): VerificationState {
   const [data, setData] = useState<{ moderator: boolean; verifications: HostVerification[] }>({ moderator: false, verifications: [] });
   const [error, setError] = useState<string | null>(null);
+  // Bumped when the account changes: a response to a request started before that is dropped.
+  const epoch = useRef(0);
   const reload = useCallback(async () => {
+    const started = epoch.current;
     try {
-      setData(await request('/api/verifications/mine'));
+      const next = await request<{ moderator: boolean; verifications: HostVerification[] }>('/api/verifications/mine');
+      if (started !== epoch.current) return;
+      setData(next);
       setError(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      if (started === epoch.current) setError(err instanceof Error ? err.message : String(err));
     }
   }, []);
   useEffect(() => {
+    epoch.current += 1;
     setData({ moderator: false, verifications: [] });
     setError(null);
     if (account) void reload();
