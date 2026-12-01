@@ -102,6 +102,10 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
       l.settled
   ).sort((a, b) => ORDER.indexOf(stateOf(a)?.state ?? '') - ORDER.indexOf(stateOf(b)?.state ?? ''));
 
+  // A protected winner past parking start can only expire (detail view), not settle.
+  const expireOnly = (l: Listing) =>
+    Boolean(l.booking?.protected) && parseFloat(l.highestBid) > 0 && now >= l.parkingStart;
+
   // 2. Won auctions awaiting settlement (bidding closed, winning bidder, but not yet settled)
   const pendingSettlementWins = listings.filter(
     (l) =>
@@ -147,9 +151,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
 
   // 3. Settleable auctions (Bidding ended, not settled yet, anyone can settle)
   const settleableAuctions = listings.filter(
-    (l) => l.bidEnd <= now && !l.settled && !l.cancelled &&
-      // A protected winner past parking start can only expire (detail view), not settle.
-      !(l.booking?.protected && parseFloat(l.highestBid) > 0 && now >= l.parkingStart)
+    (l) => l.bidEnd <= now && !l.settled && !l.cancelled && !expireOnly(l)
   );
 
   // 4. Hosted spots (You are the owner)
@@ -291,7 +293,11 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                   </div>
                   <h4 className="settle-card-title">{listing.title}</h4>
                   <p className="settle-card-sub">{listing.address}</p>
-                  <p className="settle-card-sub">Status: You won — pending settlement</p>
+                  <p className="settle-card-sub">
+                    Status: {expireOnly(listing)
+                      ? 'You won — not settled before parking started, refund due'
+                      : 'You won — pending settlement'}
+                  </p>
                   <p className="settle-card-sub">{zoneNote(listing.timeZone)}</p>
 
                   <div className="settle-card-meta">
@@ -305,15 +311,25 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                     </div>
                   </div>
 
-                  <button
-                    type="button"
-                    className="btn-trigger-settle"
-                    onClick={() => onSettleListing(listing)}
-                    disabled={isActionBusy}
-                  >
-                    <Zap size={15} />
-                    <span>Settle Auction & Claim Pass</span>
-                  </button>
+                  {expireOnly(listing) ? (
+                    <button
+                      type="button"
+                      className="btn-trigger-settle"
+                      onClick={() => onOpenListingDetail(listing)}
+                    >
+                      <span>Expire and Refund — Open Details</span>
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn-trigger-settle"
+                      onClick={() => onSettleListing(listing)}
+                      disabled={isActionBusy}
+                    >
+                      <Zap size={15} />
+                      <span>Settle Auction & Claim Pass</span>
+                    </button>
+                  )}
                 </div>
               );
             })}

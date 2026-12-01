@@ -5,8 +5,8 @@ import { readToken, signToken, TOKEN_TTL } from './arrival-token.mjs';
 
 /**
  * Private arrival instructions and winner check-in (docs/booking-policy.md#arrival-instructions-and-check-in).
- * A host (the auction's owner, or the space's owner or approved lister) stores instructions for a space or
- * for one auction. Only the settled, uncancelled winner can read them, and only from ARRIVAL_OPENS_BEFORE
+ * A host (the space's current owner or approved lister; not a former one, even for an auction it created)
+ * stores instructions for a space or for one auction. Only the settled, uncancelled winner can read them, and only from ARRIVAL_OPENS_BEFORE
  * before parking starts until parking ends. Every check is made against one pinned chain block. The text is
  * never logged and never appears in a listing, search or event response.
  */
@@ -73,7 +73,8 @@ export function mountArrival(app, { db, contractAddress, pinnedReader, requireKe
       const [booking, [lister]] = await Promise.all([call('bookings', [id]), call('isSpaceLister', [spaceId, address])]);
       return {
         id, onchain, booking, spaceId: spaceId.toString(), block,
-        isHost: same(onchain.owner, address) || lister,
+        // The space's current owner or lister: a transfer or revocation ends host access to its auctions.
+        isHost: lister,
         // The next block is stamped no earlier than the pinned one or the node's wall clock.
         chainTime: Math.max(Number(block.timestamp), Math.floor(Date.now() / 1000)),
       };

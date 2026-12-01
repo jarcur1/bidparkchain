@@ -46,7 +46,8 @@ interface DetailModalProps {
   onSettle: (listing: Listing) => void;
   onCancel: (listing: Listing) => void;
   onClaimPayout: (listing: Listing) => void;
-  onBookingAction?: (listing: Listing, action: BookingAction, text?: string) => void;
+  /** Resolves true once the action is confirmed on-chain. */
+  onBookingAction?: (listing: Listing, action: BookingAction, text?: string) => Promise<boolean>;
   isActionBusy: boolean;
   /** Whether the viewer has an API session; reporting needs one. */
   signedIn?: boolean;
@@ -69,7 +70,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   signedIn = false,
 }) => {
   const [copiedHash, setCopiedHash] = useState(false);
-  const [reviewText, setReviewText] = useState('');
+  // Evidence or a decision reason belongs to one listing: it is never carried over to another.
+  const reviewKey = listing ? `${listing.id}|${listing.metadataHash}` : '';
+  const [review, setReview] = useState({ key: reviewKey, text: '' });
+  const reviewText = review.key === reviewKey ? review.text : '';
+  const setReviewText = (text: string) => setReview({ key: reviewKey, text });
   const [timeRemaining, setTimeRemaining] = useState(() =>
     listing ? getAuctionTimeRemaining(listing.bidEnd) : { isEnded: true, text: '', totalSeconds: 0 }
   );
@@ -410,7 +415,11 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                         type="button"
                         className="btn-modal-settle"
                         disabled={isActionBusy || !onBookingAction || (REVIEW_ACTIONS.includes(action) && !textOk)}
-                        onClick={() => onBookingAction?.(listing, action, REVIEW_ACTIONS.includes(action) ? reviewText.trim() : undefined)}
+                        onClick={async () => {
+                          const sent = REVIEW_ACTIONS.includes(action);
+                          const done = await onBookingAction?.(listing, action, sent ? reviewText.trim() : undefined);
+                          if (done && sent) setReviewText('');
+                        }}
                       >
                         <span>{BOOKING_ACTION_LABELS[action]}</span>
                       </button>
