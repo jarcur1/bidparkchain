@@ -208,6 +208,24 @@ describe('arrival instructions and check-in', () => {
     expect((await checkIn(WINNER, ids.main)).json.reason).toBe('closed');
     expect((await arrival(HOST, ids.main)).json.checkIn).not.toBeNull();
   });
+
+  it('moves host access to the new owner when the space is transferred', async () => {
+    await send(as(HOST).transferSpace(1, chain.wallet(OTHER).address));
+    // The former owner still owns the auction on-chain, but is no longer its host here.
+    const read = await arrival(HOST, ids.main);
+    expect(read.status).toBe(403);
+    noSecret(read.text);
+    expect((await call(HOST, `/api/auctions/${ids.main}/arrival`, { instructions: 'Override' })).status).toBe(403);
+    expect((await call(HOST, '/api/spaces/1/arrival', { instructions: 'Override' })).status).toBe(403);
+    // The transfer dropped the lister too.
+    expect((await arrival(LISTER, ids.main)).status).toBe(403);
+
+    expect((await call(OTHER, '/api/spaces/1/arrival', { instructions: 'New owner default' })).json).toEqual({ saved: true });
+    expect((await call(OTHER, `/api/auctions/${ids.main}/arrival`, { instructions: 'New owner note' })).json).toEqual({ saved: true });
+    expect((await arrival(OTHER, ids.main)).json).toMatchObject({
+      role: 'host', auction: { instructions: 'New owner note' }, space: { instructions: 'New owner default' },
+    });
+  });
 });
 
 it('a local demo reset drops arrival details, so reused space and auction ids start empty', () => {
