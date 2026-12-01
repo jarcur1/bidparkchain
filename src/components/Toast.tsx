@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import type { ToastMessage } from '../types';
 import { shortenAddress } from '../utils/formatters';
@@ -20,9 +21,9 @@ export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss, explorerUrl }) 
     return () => clearTimeout(timer);
   }, [toasts, onDismiss]);
 
-  if (toasts.length === 0) return null;
-
-  return (
+  // Rendered on <body>, outside the application root, so an open dialog (which makes the root inert)
+  // does not hide toasts from assistive technology or block dismissing them. See Dialog's syncInert.
+  return createPortal(
     <div className="toast-container" role="region" aria-label="Notifications">
       {toasts.map((toast) => {
         const isSuccess = toast.type === 'success';
@@ -66,6 +67,7 @@ export const Toast: React.FC<ToastProps> = ({ toasts, onDismiss, explorerUrl }) 
           </div>
         );
       })}
-    </div>
+    </div>,
+    document.body
   );
 };

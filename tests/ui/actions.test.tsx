@@ -124,7 +124,7 @@ describe('real application transaction boundaries', () => {
     for (const field of document.querySelectorAll('.modal-create-dialog fieldset input, .modal-create-dialog fieldset select, .modal-create-dialog fieldset textarea')) expect(field.matches(':disabled')).toBe(true);
     postFails = false; await click(query('.btn-modal-submit-create'));
     await click(query('.btn-modal-submit-create'));
-    await until(() => expect(host.textContent).toContain('Registration Confirmed'));
+    await until(() => expect(document.body.textContent).toContain('Registration Confirmed'));
     expect(posts()).toHaveLength(2); expect(String(posts()[1][1]!.body)).toBe(original); expect(sends).toHaveLength(1);
     expect(host.querySelector('.pending-registration-alert')).toBeNull(); expect(document.querySelector('.modal-create-dialog')).toBeNull();
   }, 20000);
@@ -163,7 +163,7 @@ describe('real application transaction boundaries', () => {
     await click(button); await until(() => expect(sends).toHaveLength(1)); await click(button);
     expect(sends).toHaveLength(1); expect((button as HTMLButtonElement).disabled).toBe(true);
     release?.(); hold = false;
-    await until(() => expect(host.textContent).toContain(action === 'bid' ? 'Escrow Bid Placed!' : action === 'settle' ? 'Auction Settled!' : 'Refund Withdrawn!'));
+    await until(() => expect(document.body.textContent).toContain(action === 'bid' ? 'Escrow Bid Placed!' : action === 'settle' ? 'Auction Settled!' : 'Refund Withdrawn!'));
     expect(sends).toHaveLength(1);
   }, 20000);
 });
