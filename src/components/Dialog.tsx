@@ -7,7 +7,8 @@ import { createPortal } from 'react-dom';
  * Every dialog is rendered through a portal into its own host element that is a direct child of
  * <body>. A module-level stack tracks the open dialogs so that:
  *  - only the topmost dialog is interactive (every other <body> child, including lower dialogs
- *    and the application root, receives the `inert` attribute),
+ *    and the application root, receives the `inert` attribute; the toast container is exempt so
+ *    notifications stay announced and dismissable),
  *  - Escape and Tab handling apply only to the topmost dialog,
  *  - focus is restored to the opener when a dialog closes, including under React StrictMode's
  *    mount/cleanup/mount cycle and when dialogs hand over to each other.
@@ -65,7 +66,7 @@ function syncInert(): void {
   if (!top) return;
 
   for (const child of children) {
-    if (child === top.host || child.tagName === 'SCRIPT') continue;
+    if (child === top.host || child.tagName === 'SCRIPT' || child.classList.contains('toast-container')) continue;
     if (!child.hasAttribute('inert')) {
       child.setAttribute('inert', '');
       inertedByDialogs.add(child);

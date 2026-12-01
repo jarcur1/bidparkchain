@@ -103,3 +103,23 @@ it('never shows unknown listings or bid history as an empty account', () => {
   expect(text).toContain('Not outbid on any auction');
   expect(text).toContain('Outbid (0)');
 });
+
+it('offers expire, not settle, on a protected win once parking has started', () => {
+  const booking = { protected: true, outcome: 'none' as const, lateCancelled: false, noShowRecorded: false, disputeReporter: null };
+  const won = { highestBidder: ME, bidEnd: now - 7200 };
+  show([
+    listing('1', { ...won, parkingStart: now - 60, booking }),
+    listing('2', { ...won, parkingStart: now + 3600, booking }),
+    listing('3', { ...won, parkingStart: now - 60 }),
+  ], new Set());
+  const actions = Object.fromEntries([...container.querySelector('.settle-cards-grid')!.querySelectorAll('.settle-card')].map((card) => [
+    card.querySelector('.settle-card-title')!.textContent,
+    [...card.querySelectorAll('button')].map((b) => b.textContent),
+  ]));
+  expect(actions).toEqual({
+    'Spot 1': ['Expire and Refund — Open Details'],
+    'Spot 2': ['Settle Auction & Claim Pass'],
+    'Spot 3': ['Settle Auction & Claim Pass'],
+  });
+  expect(container.textContent).toContain('not settled before parking started, refund due');
+});
