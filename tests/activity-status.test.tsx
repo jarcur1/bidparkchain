@@ -31,7 +31,12 @@ afterEach(() => {
   container.remove();
 });
 
-function show(listings: Listing[], bidIds: Set<string> | null, listingsRead: ReadState = readSucceeded()) {
+type HandlerOverrides = {
+  onSettleListing?: () => Promise<void>;
+  onOpenListingDetail?: (listing: Listing) => void;
+};
+
+function mount(listings: Listing[], bidIds: Set<string> | null, listingsRead: ReadState = readSucceeded(), handlers: HandlerOverrides = {}) {
   const noop = vi.fn(async () => {});
   act(() => root.render(
     <ActivityView
@@ -43,16 +48,20 @@ function show(listings: Listing[], bidIds: Set<string> | null, listingsRead: Rea
       listingsRead={listingsRead}
       onRetryRefund={vi.fn()}
       onWithdrawRefund={noop}
-      onSettleListing={noop}
+      onSettleListing={handlers.onSettleListing ?? noop}
       onCancelListing={noop}
       onClaimPayoutListing={noop}
-      onOpenListingDetail={vi.fn()}
+      onOpenListingDetail={handlers.onOpenListingDetail ?? vi.fn()}
       onOpenBid={vi.fn()}
       onConnectWallet={vi.fn()}
       isActionBusy={false}
     />,
   ));
-  return container.textContent ?? '';
+  return container;
+}
+
+function show(listings: Listing[], bidIds: Set<string> | null, listingsRead: ReadState = readSucceeded()) {
+  return mount(listings, bidIds, listingsRead).textContent ?? '';
 }
 
 it('names leading, outbid, pending and confirmed results in text', () => {
@@ -102,4 +111,68 @@ it('never shows unknown listings or bid history as an empty account', () => {
   text = show([listing('1', {})], new Set());
   expect(text).toContain('Not outbid on any auction');
   expect(text).toContain('Outbid (0)');
+});
+
+const protectedBooking = {
+  protected: true,
+  outcome: 'none' as const,
+  lateCancelled: false,
+  noShowRecorded: false,
+  disputeReporter: null,
+};
+
+it('never offers Settle for protected wins at or after parking start; shows Expire/Refund opening details', () => {
+  const onSettleListing = vi.fn(async () => {});
+  const onOpenListingDetail = vi.fn();
+  const el = mount([
+    listing('17', { bidEnd: now - 60, highestBidder: ME, booking: protectedBooking, parkingStart: now }),
+    listing('18', { bidEnd: now - 60, highestBidder: ME, booking: protectedBooking, parkingStart: now - 300 }),
+  ], null, readSucceeded(), { onSettleListing, onOpenListingDetail });
+  const text = el.textContent ?? '';
+
+  expect(text).toContain('Parking Started — Refund Available (2)');
+  expect(text).not.toContain('Auctions Ready to Settle');
+  expect(text).not.toContain('Execute Settle(');
+  expect(text).not.toContain('Settle Auction & Claim Pass');
+
+  for (const id of ['17', '18']) {
+    const card = [...el.querySelectorAll('.settle-card')]
+      .find((c) => c.textContent?.includes(`Auction #${id}`));
+    expect(card?.querySelector('.btn-trigger-settle')).toBeNull();
+    expect(card?.textContent).toContain('Parking Started');
+    expect(card?.textContent).toContain('Refund');
+    const button = [...(card?.querySelectorAll('button') ?? [])]
+      .find((b) => b.textContent === 'View Expire / Refund');
+    expect(button).toBeTruthy();
+    act(() => button!.click());
+  }
+  expect(onOpenListingDetail).toHaveBeenCalledTimes(2);
+  expect(onSettleListing).not.toHaveBeenCalled();
+});
+
+it('still offers Settle for standard late wins and protected wins before parking start', () => {
+  const onSettleListing = vi.fn(async () => {});
+  const onOpenListingDetail = vi.fn();
+  const el = mount([
+    listing('19', { bidEnd: now - 60, highestBidder: ME }),
+    listing('20', { bidEnd: now - 60, highestBidder: ME, booking: protectedBooking, parkingStart: now + 3600 }),
+  ], null, readSucceeded(), { onSettleListing, onOpenListingDetail });
+  const text = el.textContent ?? '';
+
+  expect(text).toContain('Won Auctions — Settle to Confirm Reservation (2)');
+  expect(text).not.toContain('Expired Protected Wins');
+
+  for (const id of ['19', '20']) {
+    const card = [...el.querySelectorAll('.settle-card')]
+      .find((c) => c.textContent?.includes(`Auction #${id}`));
+    expect(card?.querySelector('.btn-trigger-settle')).not.toBeNull();
+    expect(card?.textContent).not.toContain('View Expire / Refund');
+  }
+
+  const protectedBeforeStart = [...el.querySelectorAll('.settle-card')]
+    .find((c) => c.textContent?.includes('Auction #20'))!;
+  expect(protectedBeforeStart.textContent).toContain('You won — pending settlement');
+  act(() => (protectedBeforeStart.querySelector('.btn-trigger-settle') as HTMLButtonElement).click());
+  expect(onSettleListing).toHaveBeenCalledOnce();
+  expect(onOpenListingDetail).not.toHaveBeenCalled();
 });
