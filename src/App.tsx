@@ -482,11 +482,11 @@ export const AppContent: React.FC<{
 
   const ZERO_REFERENCE = '0x' + '0'.repeat(64);
   // Protected-booking actions (docs/booking-policy.md). Refunds and payouts are credits to withdraw.
-  const handleBookingAction = async (listing: Listing, action: BookingAction, text = '') => {
-    if (isActionBusy) return;
+  const handleBookingAction = async (listing: Listing, action: BookingAction, text = ''): Promise<boolean> => {
+    if (isActionBusy) return false;
     if (!config?.contractAddress || !config.abi || !walletState.isReady || wrongChain || !signer) {
       addToast('error', 'Wallet Error', 'Wallet is not connected or connected to wrong network.');
-      return;
+      return false;
     }
     const label = BOOKING_ACTION_LABELS[action];
     setIsActionBusy(true);
@@ -500,12 +500,14 @@ export const AppContent: React.FC<{
         track('booking', `${label} for auction #${listing.id}`, { auctionId: listing.id }).observe);
       addToast('success', label, `Confirmed on-chain for auction #${listing.id}.`, receipt.hash);
       await Promise.all([loadListings(), refreshBalance()]);
+      return true;
     } catch (err) {
       if (err instanceof TransactionOutcomeUnknown) {
         reportUnknown(err);
-        return;
+        return false;
       }
       addToast('error', `${label} failed`, parseContractError(err, config?.abi));
+      return false;
     } finally {
       setIsActionBusy(false);
     }
