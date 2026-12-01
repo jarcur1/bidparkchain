@@ -13,6 +13,19 @@
   width: 100%;
   pointer-events: none;
 }
+/* Screen-reader-only announcement channel: a permanently mounted polite live region whose text
+   mutations are announced; it never renders visually. */
+.toast-live-region {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 
 .toast-item {
   pointer-events: auto;

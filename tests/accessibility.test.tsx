@@ -33,6 +33,8 @@ import { WalletModal } from '../src/components/WalletModal';
 import { CreateListingModal } from '../src/components/CreateListingModal';
 import { DetailModal } from '../src/components/DetailModal';
 import { BidModal } from '../src/components/BidModal';
+import { Toast } from '../src/components/Toast';
+import type { ToastMessage } from '../src/types';
 import { CURATED_PARKING_PHOTOS } from '../src/utils/constants';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -204,9 +206,9 @@ describe('shared Dialog', () => {
   it('closes on backdrop click only when allowed', () => {
     render(<Stack />);
     click(q('#open-a')!);
-    click(dialogs()[0]);
+    click(q('.d')!); // clicking inside the dialog surface does not close
     expect(dialogs()).toHaveLength(1);
-    click(dialogs()[0].parentElement!);
+    click(dialogs()[0]); // the backdrop (the role="dialog" element) closes
     expect(dialogs()).toHaveLength(0);
   });
 
@@ -396,6 +398,132 @@ describe('BidModal', () => {
     render(<BidModal listing={listing()} onClose={onClose} onSubmitBid={async () => {}} isSubmitting />);
     press('Escape');
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('BidModal toasts: announced in the open dialog and keyboard-operable', () => {
+  const toast: ToastMessage = {
+    id: 'bid-placed',
+    type: 'success',
+    title: 'Bid placed',
+    message: 'Your bid of 0.05 ETH was accepted.',
+  };
+
+  function Harness({ toasts = [] }: { toasts?: ToastMessage[] }) {
+    const [open, setOpen] = useState(false);
+    const [dismissed, setDismissed] = useState<string[]>([]);
+    return (
+      <>
+        <main>
+          <button id="open-bid" onClick={() => setOpen(true)}>
+            open bid
+          </button>
+        </main>
+        {open && (
+          <BidModal
+            listing={listing()}
+            onClose={() => setOpen(false)}
+            onSubmitBid={async () => {}}
+            isSubmitting={false}
+          />
+        )}
+        <Toast
+          toasts={toasts.filter(({ id }) => !dismissed.includes(id))}
+          onDismiss={(id) => setDismissed((prev) => [...prev, id])}
+        />
+      </>
+    );
+  }
+
+  const notificationRegion = () => q('[role="region"][aria-label="Notifications"]');
+  const liveRegion = () => q('[aria-live="polite"]');
+
+  it('mounts a persistent polite live region inside the dialog before any toast text arrives', () => {
+    render(<Harness />);
+    click(q('#open-bid')!);
+
+    const region = notificationRegion();
+    expect(region).not.toBeNull();
+    expect(dialogs()[0].contains(region)).toBe(true);
+
+    const live = liveRegion();
+    expect(live).toBeTruthy();
+    expect(live!.getAttribute('aria-live')).toBe('polite');
+    expect(live!.textContent).toBe(''); // empty until a toast is raised
+
+    render(<Harness toasts={[toast]} />);
+    expect(notificationRegion()).toBe(region); // same already-mounted live region received the text
+    expect(liveRegion()).toBe(live);
+    expect(live!.textContent).toContain('Bid placed');
+    expect(region!.textContent).toContain('Bid placed');
+    expect(dialogs()[0].contains(region)).toBe(true);
+  });
+
+  it('keeps the app inert while toast text and dismiss controls stay operable inside the dialog', () => {
+    render(<Harness toasts={[toast]} />);
+    click(q('#open-bid')!);
+
+    expect(isInert(q('#app-root'))).toBe(true);
+    expect(isInert(dialogs()[0])).toBe(false);
+    const region = notificationRegion()!;
+    expect(isInert(region)).toBe(false);
+
+    const dismiss = region.querySelector<HTMLButtonElement>('.toast-close-btn')!;
+    expect(isInert(dismiss)).toBe(false);
+    click(dismiss);
+    expect(notificationRegion()!.querySelector('.toast-item')).toBeNull();
+  });
+  it('returns focus to the dialog after dismissing a toast by its button', () => {
+    render(<Harness toasts={[toast]} />);
+    click(q('#open-bid')!);
+
+    const dismiss = dialogs()[0].querySelector<HTMLButtonElement>('.toast-close-btn')!;
+    dismiss.focus();
+    expect(document.activeElement).toBe(dismiss);
+    click(dismiss);
+    expect(dialogs()[0].querySelector('.toast-item')).toBeNull();
+    expect(dialogs()[0].contains(document.activeElement)).toBe(true);
+  });
+
+  it('includes the toast dismiss control in the modal Tab trap', () => {
+    render(<Harness toasts={[toast]} />);
+    click(q('#open-bid')!);
+
+    const first = q('.modal-close-btn')!; // first focusable in the dialog
+    const toastDismiss = dialogs()[0].querySelector<HTMLButtonElement>('.toast-close-btn')!;
+    expect(toastDismiss).toBeTruthy();
+
+    first.focus();
+    expect(press('Tab', { shiftKey: true }).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(toastDismiss);
+
+    expect(press('Tab').defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(first);
+
+    // Forward tabbing from the last form control is left to the browser; it lands on the dismiss
+    // control, which stays operable from keyboard focus.
+    q('.btn-modal-submit-bid')!.focus();
+    expect(press('Tab').defaultPrevented).toBe(false);
+    toastDismiss.focus();
+    click(toastDismiss);
+    expect(dialogs()[0].querySelector('.toast-item')).toBeNull();
+  });
+
+  it('Escape closes the bid dialog, restores focus and leaves the toast outside inert', () => {
+    render(<Harness toasts={[toast]} />);
+    const opener = q('#open-bid')!;
+    opener.focus();
+    click(opener);
+    expect(dialogs()).toHaveLength(1);
+
+    press('Escape');
+    expect(dialogs()).toHaveLength(0);
+    expect(document.activeElement).toBe(opener);
+    expect(document.querySelector('[inert]')).toBeNull();
+
+    const region = notificationRegion()!;
+    expect(region.textContent).toContain('Bid placed');
+    expect(isInert(region)).toBe(false);
   });
 });
 

@@ -57,7 +57,7 @@ button.header-brand {
   display: block;
 }
 
-.modal-dialog:focus {
+.modal-backdrop:focus {
   outline: none;
 }
 
