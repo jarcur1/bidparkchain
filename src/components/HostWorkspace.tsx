@@ -42,7 +42,7 @@ interface Props {
   /** A listing the host chose to change; shown with its options until dismissed. */
   changeTarget: Listing | null;
   onChangeDone: () => void;
-  onBookingAction: (listing: Listing, action: BookingAction) => void;
+  onBookingAction: (listing: Listing, action: BookingAction) => Promise<unknown>;
   onCancelListing: (listing: Listing) => Promise<void>;
   onSignIn: () => void;
 }

@@ -374,7 +374,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
                   View Expire / Refund
                 </button>
               </WinCard>
-))}
+            ))}
           </div>
         </section>
       )}

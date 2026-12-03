@@ -160,7 +160,7 @@ it('still offers Settle for standard late wins and protected wins before parking
   const text = el.textContent ?? '';
 
   expect(text).toContain('Won Auctions — Settle to Confirm Reservation (2)');
-  expect(text).not.toContain('Expired Protected Wins');
+  expect(text).not.toContain('Parking Started — Refund Available');
 
   for (const id of ['19', '20']) {
     const card = [...el.querySelectorAll('.settle-card')]

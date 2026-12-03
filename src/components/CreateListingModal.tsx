@@ -359,10 +359,12 @@ export const CreateListingModal: React.FC<CreateListingModalProps> = ({
         protectedBooking && canProtect
       );
       // The listing is made: drop the autosaved draft and start the next one from fresh defaults.
+      // The text is cleared too, so autosave has nothing to store the published listing from again.
       if (autosaveId.current !== null) void deleteDraft(autosaveId.current).catch(() => {});
       autosaveId.current = null;
       lastSaved.current = '';
       setSaveState('idle');
+      setTitle(''); setAddress(''); setDescription('');
       setCutoff(''); setParkStart(''); setParkEnd('');
       handleClose();
     } catch (err) {

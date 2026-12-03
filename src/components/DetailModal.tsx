@@ -52,6 +52,7 @@ interface DetailModalProps {
   onSettle: (listing: Listing) => void;
   onCancel: (listing: Listing) => void;
   onClaimPayout: (listing: Listing) => void;
+  /** Resolves true once the action is confirmed on-chain. */
   onBookingAction?: (listing: Listing, action: BookingAction, text?: string) => Promise<boolean>;
   isActionBusy: boolean;
   /** Whether the viewer has an API session; reporting needs one. */
