@@ -74,7 +74,8 @@ test('a replacement whose link failed stays pending across a reload, and the hos
   const originalId = (await escrow(HOST).nextAuctionId()).toString();
   const replacementId = String(Number(originalId) + 1);
   const linkedReplacementId = () => fetch(`${apiUrl}/api/auctions/${originalId}/replacement`).then((res) => res.json()).then((body) => body.replacementId);
-  const toast = (title) => page.getByRole('region', { name: 'Notifications' }).getByText(title);
+  const toast = (title) => page.getByRole('region', { name: 'Notifications' })
+    .locator('.toast-item').getByText(title, { exact: true });
 
   await page.goto(stack.webUrl);
   await signIn(page, HOST);

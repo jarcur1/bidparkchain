@@ -66,12 +66,35 @@ function syncInert(): void {
   if (!top) return;
 
   for (const child of children) {
-    if (child === top.host || child.tagName === 'SCRIPT' || child.classList.contains('toast-container')) continue;
+    if (child === top.host || child.tagName === 'SCRIPT') continue;
     if (!child.hasAttribute('inert')) {
       child.setAttribute('inert', '');
       inertedByDialogs.add(child);
     }
   }
+}
+const activeDialogListeners = new Set<() => void>();
+
+function notifyActiveDialogChanged(): void {
+  for (const listener of activeDialogListeners) listener();
+}
+
+/** Subscribe to changes in the set of open dialogs (mount, unmount or a top-dialog swap). */
+export function subscribeActiveDialog(listener: () => void): () => void {
+  activeDialogListeners.add(listener);
+  return () => {
+    activeDialogListeners.delete(listener);
+  };
+}
+
+/**
+ * The focus scope element (`role="dialog"`) of the topmost open dialog, or null when none is open.
+ * Sibling components (e.g. Toast) use it to render live regions and controls inside the modal's
+ * accessibility/focus scope instead of an inert body sibling.
+ */
+export function getActiveDialogElement(): HTMLElement | null {
+  const top = stack[stack.length - 1];
+  return top ? top.dialog : null;
 }
 
 function handleDocumentKeyDown(e: KeyboardEvent): void {
@@ -168,6 +191,7 @@ export const Dialog: React.FC<DialogProps> = ({
     if (stack.length === 0) document.addEventListener('keydown', handleDocumentKeyDown, true);
     stack.push(entry);
     syncInert();
+    notifyActiveDialogChanged();
 
     if (!focusElement(initialFocusRef?.current ?? null)) dialog?.focus();
 
@@ -180,6 +204,7 @@ export const Dialog: React.FC<DialogProps> = ({
       }
       if (stack.length === 0) document.removeEventListener('keydown', handleDocumentKeyDown, true);
       syncInert();
+      notifyActiveDialogChanged();
 
       if (wasTop) {
         const next = stack[stack.length - 1];
@@ -197,21 +222,17 @@ export const Dialog: React.FC<DialogProps> = ({
 
   return createPortal(
     <div
+      ref={dialogRef}
       className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={labelledBy}
+      tabIndex={-1}
       onClick={(e) => {
         if (e.target === e.currentTarget && canCloseRef.current) onCloseRef.current();
       }}
     >
-      <div
-        ref={dialogRef}
-        className={className}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={labelledBy}
-        tabIndex={-1}
-      >
-        {children}
-      </div>
+      <div className={className}>{children}</div>
     </div>,
     host
   );

@@ -33,6 +33,12 @@ import { ReportSpace } from './ReportSpace';
 import { ArrivalPanel } from './ArrivalPanel';
 import { DisputeRecord, MIN_REVIEW_TEXT, REVIEW_ACTIONS } from './Disputes';
 
+interface ReviewDraft {
+  /** Listing identity the draft belongs to; '' while no listing is open. */
+  identity: string;
+  text: string;
+}
+
 interface DetailModalProps {
   listing: Listing | null;
   contractAddress?: string;
@@ -70,11 +76,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
   signedIn = false,
 }) => {
   const [copiedHash, setCopiedHash] = useState(false);
-  // Evidence or a decision reason belongs to one listing: it is never carried over to another.
-  const reviewKey = listing ? `${listing.id}|${listing.metadataHash}` : '';
-  const [review, setReview] = useState({ key: reviewKey, text: '' });
-  const reviewText = review.key === reviewKey ? review.text : '';
-  const setReviewText = (text: string) => setReview({ key: reviewKey, text });
+  const [draft, setDraft] = useState<ReviewDraft>({ identity: '', text: '' });
   const [timeRemaining, setTimeRemaining] = useState(() =>
     listing ? getAuctionTimeRemaining(listing.bidEnd) : { isEnded: true, text: '', totalSeconds: 0 }
   );
@@ -86,6 +88,15 @@ export const DetailModal: React.FC<DetailModalProps> = ({
     }, 1000);
     return () => clearInterval(interval);
   }, [listing]);
+
+  // Reset before commit when the listing changes; fresh snapshots keep the same draft.
+  const reviewIdentity = listing
+    ? `${chainId ?? ''}:${contractAddress?.toLowerCase() ?? ''}|${listing.id}|${listing.metadataHash.toLowerCase()}`
+    : '';
+  if (draft.identity !== reviewIdentity) {
+    setDraft({ identity: reviewIdentity, text: '' });
+  }
+  const reviewText = draft.text;
 
   if (!listing) return null;
 
@@ -118,6 +129,18 @@ export const DetailModal: React.FC<DetailModalProps> = ({
       navigator.clipboard.writeText(listing.metadataHash);
       setCopiedHash(true);
       setTimeout(() => setCopiedHash(false), 2000);
+    }
+  };
+
+  // A confirmation may clear only the draft that was submitted, never a later edit or dialog session.
+  const handleReviewSubmit = async (action: BookingAction) => {
+    if (!onBookingAction) return;
+    const isReview = REVIEW_ACTIONS.includes(action);
+    const submittedText = isReview ? reviewText.trim() : undefined;
+    const submittedDraft = draft;
+    const ok = await onBookingAction(listing, action, submittedText);
+    if (ok && isReview) {
+      setDraft((current) => current === submittedDraft ? { ...current, text: '' } : current);
     }
   };
 
@@ -405,7 +428,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                           rows={3}
                           placeholder={signedIn ? 'Stored off-chain, readable only by the winner, host and resolvers. At least 10 characters.' : 'Sign in to submit a review record.'}
                           value={reviewText}
-                          onChange={(e) => setReviewText(e.target.value)}
+                          onChange={(e) => setDraft({ identity: reviewIdentity, text: e.target.value })}
                         />
                       </label>
                     )}
@@ -415,11 +438,7 @@ export const DetailModal: React.FC<DetailModalProps> = ({
                         type="button"
                         className="btn-modal-settle"
                         disabled={isActionBusy || !onBookingAction || (REVIEW_ACTIONS.includes(action) && !textOk)}
-                        onClick={async () => {
-                          const sent = REVIEW_ACTIONS.includes(action);
-                          const done = await onBookingAction?.(listing, action, sent ? reviewText.trim() : undefined);
-                          if (done && sent) setReviewText('');
-                        }}
+                        onClick={() => void handleReviewSubmit(action)}
                       >
                         <span>{BOOKING_ACTION_LABELS[action]}</span>
                       </button>

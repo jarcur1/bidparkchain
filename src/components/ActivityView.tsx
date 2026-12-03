@@ -51,6 +51,45 @@ interface ActivityViewProps {
   deployment?: { chainId: number; contractAddress: string; snapshotBlock?: number | null; snapshotTime?: number } | null;
 }
 
+/** Shared card for a closed auction you won: metadata renders once; only status/badge/CTA vary. */
+const WinCard: React.FC<{
+  listing: Listing;
+  badge: string;
+  status: string;
+  children?: React.ReactNode;
+}> = ({ listing, badge, status, children }) => {
+  const windowInfo = formatParkingWindow(
+    listing.parkingStart,
+    listing.parkingEnd,
+    listing.timeZone
+  );
+  return (
+    <div className="settle-card">
+      <div className="settle-card-header">
+        <span className="settle-card-id">Auction #{listing.id}</span>
+        <span className="badge-ended">{badge}</span>
+      </div>
+      <h4 className="settle-card-title">{listing.title}</h4>
+      <p className="settle-card-sub">{listing.address}</p>
+      <p className="settle-card-sub">Status: {status}</p>
+      <p className="settle-card-sub">{zoneNote(listing.timeZone)}</p>
+
+      <div className="settle-card-meta">
+        <div>
+          <span className="meta-sub">Winning Bid:</span>
+          <p className="meta-val">{formatEth(listing.highestBid)} ETH</p>
+        </div>
+        <div>
+          <span className="meta-sub">Window:</span>
+          <p className="meta-val">{windowInfo.full}</p>
+        </div>
+      </div>
+
+      {children}
+    </div>
+  );
+};
+
 export const ActivityView: React.FC<ActivityViewProps> = ({
   currentAddress,
   listings,
@@ -102,12 +141,13 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
       l.settled
   ).sort((a, b) => ORDER.indexOf(stateOf(a)?.state ?? '') - ORDER.indexOf(stateOf(b)?.state ?? ''));
 
-  // A protected winner past parking start can only expire (detail view), not settle.
-  const expireOnly = (l: Listing) =>
+  // A protected booking whose parking window has already begun can never be settled; it can only
+  // expire with a full refund (in the listing detail view). One guard drives every category below.
+  const expiredProtectedWin = (l: Listing) =>
     Boolean(l.booking?.protected) && parseFloat(l.highestBid) > 0 && now >= l.parkingStart;
 
   // 2. Won auctions awaiting settlement (bidding closed, winning bidder, but not yet settled)
-  const pendingSettlementWins = listings.filter(
+  const wonUnsettledWins = listings.filter(
     (l) =>
       l.highestBidder &&
       l.highestBidder.toLowerCase() === addrLower &&
@@ -115,6 +155,8 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
       !l.settled &&
       l.bidEnd <= now
   );
+  const pendingSettlementWins = wonUnsettledWins.filter((l) => !expiredProtectedWin(l));
+  const expiredProtectedWins = wonUnsettledWins.filter(expiredProtectedWin);
   // 2. Active leading bids (Auction still open, you are highest bidder)
   const activeBids = listings.filter(
     (l) =>
@@ -151,7 +193,7 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
 
   // 3. Settleable auctions (Bidding ended, not settled yet, anyone can settle)
   const settleableAuctions = listings.filter(
-    (l) => l.bidEnd <= now && !l.settled && !l.cancelled && !expireOnly(l)
+    (l) => l.bidEnd <= now && !l.settled && !l.cancelled && !expiredProtectedWin(l)
   );
 
   // 4. Hosted spots (You are the owner)
@@ -279,60 +321,60 @@ export const ActivityView: React.FC<ActivityViewProps> = ({
           </p>
 
           <div className="settle-cards-grid">
-            {pendingSettlementWins.map((listing) => {
-              const windowInfo = formatParkingWindow(
-                listing.parkingStart,
-                listing.parkingEnd,
-                listing.timeZone
-              );
-              return (
-                <div key={listing.id} className="settle-card">
-                  <div className="settle-card-header">
-                    <span className="settle-card-id">Auction #{listing.id}</span>
-                    <span className="badge-ended">Cutoff Reached</span>
-                  </div>
-                  <h4 className="settle-card-title">{listing.title}</h4>
-                  <p className="settle-card-sub">{listing.address}</p>
-                  <p className="settle-card-sub">
-                    Status: {expireOnly(listing)
-                      ? 'You won — not settled before parking started, refund due'
-                      : 'You won — pending settlement'}
-                  </p>
-                  <p className="settle-card-sub">{zoneNote(listing.timeZone)}</p>
+            {pendingSettlementWins.map((listing) => (
+              <WinCard
+                key={listing.id}
+                listing={listing}
+                badge="Cutoff Reached"
+                status="You won — pending settlement"
+              >
+                <button
+                  type="button"
+                  className="btn-trigger-settle"
+                  onClick={() => onSettleListing(listing)}
+                  disabled={isActionBusy}
+                >
+                  <Zap size={15} />
+                  <span>Settle Auction & Claim Pass</span>
+                </button>
+              </WinCard>
+            ))}
+          </div>
+        </section>
+      )}
+      {/* 2b. Protected wins past parking start cannot settle — expiring them credits the refund (detail view). */}
+      {expiredProtectedWins.length > 0 && (
+        <section className="activity-section">
+          <div className="activity-section-header">
+            <div className="section-title-wrap">
+              <AlertTriangle size={20} className="text-orange" />
+              <h2 className="activity-section-title">
+                Parking Started — Refund Available ({expiredProtectedWins.length})
+              </h2>
+            </div>
+          </div>
 
-                  <div className="settle-card-meta">
-                    <div>
-                      <span className="meta-sub">Winning Bid:</span>
-                      <p className="meta-val">{formatEth(listing.highestBid)} ETH</p>
-                    </div>
-                    <div>
-                      <span className="meta-sub">Window:</span>
-                      <p className="meta-val">{windowInfo.full}</p>
-                    </div>
-                  </div>
+          <p className="settle-intro-text">
+            Parking began on these protected bookings before settlement, so they cannot be settled — they can only be expired, which credits the full winning bid back to you as a refund. Open one to expire it, then withdraw the refund above.
+          </p>
 
-                  {expireOnly(listing) ? (
-                    <button
-                      type="button"
-                      className="btn-trigger-settle"
-                      onClick={() => onOpenListingDetail(listing)}
-                    >
-                      <span>Expire and Refund — Open Details</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      className="btn-trigger-settle"
-                      onClick={() => onSettleListing(listing)}
-                      disabled={isActionBusy}
-                    >
-                      <Zap size={15} />
-                      <span>Settle Auction & Claim Pass</span>
-                    </button>
-                  )}
-                </div>
-              );
-            })}
+          <div className="settle-cards-grid">
+            {expiredProtectedWins.map((listing) => (
+              <WinCard
+                key={listing.id}
+                listing={listing}
+                badge="Parking Started — Refund Available"
+                status="You won — parking started, refund available"
+              >
+                <button
+                  type="button"
+                  className="btn-pass-details"
+                  onClick={() => onOpenListingDetail(listing)}
+                >
+                  View Expire / Refund
+                </button>
+              </WinCard>
+            ))}
           </div>
         </section>
       )}
